@@ -27,7 +27,10 @@ export const BOARDS = [
   // DUE DATE still show, because the calendar falls back to any date on the card.
   { creator: 'David Iya', ds: '898508e9-9dda-8383-ad90-070f01618f5a', format: 'Short', dateProp: 'POST DATE' },
   // AI LEARNS - CONTENT, the source board on the AI LEARNS dashboard (added 31 Oct 2026)
-  { creator: 'AI Learns', ds: 'af9dcf07-9aef-4ee1-b627-bbc904dfe227', format: 'Short' }
+  { creator: 'AI Learns', ds: 'af9dcf07-9aef-4ee1-b627-bbc904dfe227', format: 'Short' },
+  // SULEIMAN NAJIM - CONTENT, the source board on his dashboard (added 28 Nov 2026). Like David's, it has both
+  // POST DATE and DUE DATE, so the posting date is pinned to POST DATE.
+  { creator: 'Suleiman', ds: '425508e9-9dda-8152-bacd-000bcd694d0d', format: 'Short', dateProp: 'POST DATE' }
 ];
 
 // Notion allows an integration about 3 requests a second, shared with every
