@@ -10,7 +10,7 @@
 // the old ones are removed, so a failure part-way leaves a duplicate, never a
 // blank page.
 
-import { NOTION, headers, loadRosterCard, notionFetch } from './_boards.js';
+import { NOTION, headers, loadRosterCard, notionFetch, stageKey } from './_boards.js';
 
 const TEXT_TYPES = {
   paragraph: '', heading_1: '# ', heading_2: '## ', heading_3: '### ',
@@ -18,8 +18,7 @@ const TEXT_TYPES = {
 };
 
 function statusPropOf(props) {
-  const keys = Object.keys(props).filter(k => props[k] && (props[k].type === 'status' || props[k].type === 'select'));
-  return keys.find(k => /status/i.test(k)) || keys.find(k => props[k].type === 'status') || null;
+  return stageKey(props);
 }
 
 async function childrenOf(id) {

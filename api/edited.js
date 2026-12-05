@@ -8,7 +8,7 @@
 // 8 (Changes) are revision rounds on an earlier cut, so they don't count. Those are flagged as
 // "not logged" so the team can see what skipped the tracker.
 
-import { NOTION, BOARDS, headers, notionFetch } from './_boards.js';
+import { NOTION, BOARDS, headers, notionFetch, stageKey } from './_boards.js';
 import { snapshotRows } from './_snapshot.js';
 
 const TRACKER_DS = '8fceee86-cd0d-4045-9b4f-33363fcd25c1';
@@ -143,7 +143,7 @@ async function build(fromDay) {
       // Boards whose editors never log in EDIT TRACKER (AI Learns): a card counts as edited this week when it
       // reached 9 or later and its post date falls in the week (Harsh, Nov 7: "add AI Learns in this")
       if (NO_TRACKER.has(b.creator)) {
-        const stP = byName(pr, /status/i, ['status', 'select']) || Object.values(pr).find(x => x && x.type === 'status');
+        const stP = stageKey(pr) ? pr[stageKey(pr)] : null;
         const st = stageOf(plain(stP));
         const dateP = Object.entries(pr).find(([k, x]) => x && x.type === 'date' && /post/i.test(k) && x.date && x.date.start);
         const pd = dateP ? Date.parse(dateP[1].date.start.length === 10 ? dateP[1].date.start + 'T12:00:00+05:30' : dateP[1].date.start) : NaN;
@@ -157,8 +157,7 @@ async function build(fromDay) {
       const title = titleOf(pr);
       if (!title) continue;
       sponsorTitles.push(title);
-      const statusP = byName(pr, /status/i, ['status', 'select']) ||
-        Object.values(pr).find(x => x && x.type === 'status');
+      const statusP = stageKey(pr) ? pr[stageKey(pr)] : null;
       const stage = stageOf(plain(statusP));
       const editor = plain(byName(pr, /editor/i));
       if (stage === 9 && editor && p.last_edited_time >= fromISO &&

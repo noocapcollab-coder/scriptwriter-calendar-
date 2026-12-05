@@ -7,7 +7,7 @@
 // 'select', and the post date from the first date property whose name
 // mentions "post" (falling back to any date property).
 
-import { NOTION, BOARDS, headers, rosterFor, resolveDs, notionFetch } from './_boards.js';
+import { NOTION, BOARDS, headers, rosterFor, resolveDs, notionFetch, stageKey } from './_boards.js';
 import { snapshotRows, snapWhy } from './_snapshot.js';
 
 // Leave a creator out to measure their rate from the last 4 weeks of posts.
@@ -23,12 +23,8 @@ function findByType(props, type) {
 }
 
 function findStatus(props) {
-  for (const k in props) {
-    const p = props[k];
-    if (!p) continue;
-    if ((p.type === 'status' || p.type === 'select') && /status/i.test(k)) return p;
-  }
-  return findByType(props, 'status') || findByType(props, 'select');
+  const k = stageKey(props);
+  return k ? props[k] : null;
 }
 
 function findPostDate(props, prefer) {

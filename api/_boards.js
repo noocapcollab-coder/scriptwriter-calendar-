@@ -252,3 +252,16 @@ export async function loadRosterCard(id, query) {
   }
   throw Object.assign(new Error('That card is not on one of the creator boards'), { status: 403 });
 }
+
+// The card's stage column (the numbered 1- Idea ... 12- Posted flow). Boards also carry posting columns such as
+// "YouTube Status" and "TikTok Status" (Zernio posting, Nov 30); taking the first "...status" column read those
+// instead, so whole boards vanished from the calendar (Harsh, Dec 5). Exactly "Status" wins, then a status-type
+// column, then a select named ...status that isn't a platform's posting column. Returns the property key or null.
+export const PLATFORM_STATUS = /\b(youtube|yt|tiktok|instagram|insta|ig|facebook|fb|linkedin|x|twitter|threads|posting|post)\b/i;
+export function stageKey(props) {
+  const keys = Object.keys(props || {}).filter((k) => props[k] && (props[k].type === 'status' || props[k].type === 'select'));
+  return keys.find((k) => /^\s*status\s*$/i.test(k))
+    || keys.find((k) => props[k].type === 'status')
+    || keys.find((k) => /status/i.test(k) && !PLATFORM_STATUS.test(k))
+    || null;
+}
