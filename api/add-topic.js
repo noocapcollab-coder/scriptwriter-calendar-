@@ -74,7 +74,7 @@ export default async function handler(req, res) {
   const title = String(body.title || '').trim().slice(0, 200);
   const creator = String(body.creator || '').trim();
   const date = String(body.date || '').trim();
-  const TYPES = { Sponsor: 'Sponsor', Personal: 'Personal', Repost: 'Repost', Trials: 'Trials?' };
+  const TYPES = { Sponsor: 'Sponsor', Personal: 'Personal', Repost: 'Repost', Trials: 'Trials?', Carousel: 'Carousel' };
   const type = TYPES[body.type] ? body.type : 'Personal';
 
   if (!title) return res.status(400).json({ error: 'A title is required' });
@@ -100,10 +100,10 @@ export default async function handler(req, res) {
     const dateKey = date ? pickDate(props, board.dateProp) : null;
     if (dateKey) properties[dateKey] = { date: { start: date } };
 
-    // Repost and Trials live in the same type column as Personal/Sponsor; if a board doesn't have that option yet,
-    // it is added on the fly (Notion creates a select option when a page is written with a new name)
+    // Repost, Trials and Carousel live in the same type column as Personal/Sponsor; if a board doesn't have that
+    // option yet, it is added on the fly (Notion creates a select option when a page is written with a new name)
     let t = pickType(props, TYPES[type]);
-    if (!t && (type === 'Repost' || type === 'Trials')) {
+    if (!t && (type === 'Repost' || type === 'Trials' || type === 'Carousel')) {
       const col = pickType(props, 'Personal') || pickType(props, 'Sponsor');
       if (col) t = { key: col.key, type: col.type, option: /^[A-Z]+$/.test(col.option) ? type.toUpperCase() : type };
     }

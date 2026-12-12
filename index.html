@@ -115,6 +115,22 @@ h1{font-size:23px;font-weight:600;margin:0}
 .day.out{opacity:.32}
 .dnum{font-size:12px;color:var(--tx2);margin-bottom:6px}
 .dots{display:flex;gap:3px;flex-wrap:wrap}
+.day{min-height:96px}
+.day.drop{border-color:var(--blue);background:var(--bluebg)}
+.vcs{display:flex;flex-direction:column;gap:3px}
+.vc{display:block;font-size:11px;line-height:1.35;padding:2px 6px 2px 6px;border-radius:5px;
+  background:var(--panel3);border-left:3px solid var(--tx3);color:var(--soft);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vc[draggable=true]{cursor:grab}
+.vc[draggable=true]:active{cursor:grabbing}
+.vc.prov{border:1px dashed var(--line2);border-left:3px dashed currentColor}
+.vc.done{opacity:.5}
+.vc.na{font-style:italic;color:var(--tx3)}
+.vc.dragging{opacity:.35}
+.vc .cw{color:var(--tx3)}
+.vc .cb{font-size:9.5px;font-weight:600;color:#c9b6ff;background:rgba(150,120,255,.18);border-radius:3px;padding:0 3px;margin-right:4px}
+.vmore{font-size:11px;color:var(--tx3);padding:1px 6px}
+.lg{display:inline-block;width:22px;height:10px;border-radius:3px;background:var(--panel3);border-left:3px solid;margin-right:7px;vertical-align:-1px}
 .dot{width:7px;height:7px;border-radius:50%;box-sizing:border-box}
 .dot.prov{background:transparent!important;border:1.5px solid currentColor}
 .dot.done{opacity:.45}
@@ -253,11 +269,13 @@ button:hover{border-color:#3a3f48;background:var(--panel2)}
     </div>
   </div>
   <div class="legend">
-    <span><span class="dot" style="background:var(--green);display:inline-block;margin-right:7px"></span>script approved</span>
-    <span><span class="dot" style="background:var(--amber);display:inline-block;margin-right:7px"></span>in scripting</span>
-    <span><span class="dot" style="background:var(--red);display:inline-block;margin-right:7px"></span>not started</span>
-    <span><span class="dot prov" style="color:var(--tx2);display:inline-block;margin-right:7px"></span>sponsor, date provisional</span>
-    <span><span class="dot done" style="background:var(--tx3);display:inline-block;margin-right:7px"></span>already filmed or editing</span>
+    <span><span class="lg" style="border-color:var(--green)"></span>script approved</span>
+    <span><span class="lg" style="border-color:var(--amber)"></span>in scripting</span>
+    <span><span class="lg" style="border-color:var(--red)"></span>not started</span>
+    <span><span class="lg" style="border-left-style:dashed;border-color:var(--tx2)"></span>sponsor, date provisional</span>
+    <span><span class="lg" style="border-color:var(--tx3);opacity:.5"></span>already filmed or editing</span>
+    <span><span class="vc" style="display:inline;border:0;padding:0;background:none"><span class="cb">C</span></span>carousel</span>
+    <span id="dragnote">Drag a title to another day to move its post date</span>
     <span id="duenote" style="display:none">Mon&ndash;Wed posts are due Friday, Thu&ndash;Sat posts are due Wednesday</span>
   </div>
   <div class="filters" id="filters"></div>
@@ -420,7 +438,7 @@ async function load(fresh){
       'Updated '+new Date(j.syncedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+
       ' · '+V.length+' videos across '+CREATORS.length+' creators'+
       ((j.stale&&j.stale.length)?' · '+j.stale.join(', ')+' from last sync':'');
-    showBanner((j.problems&&j.problems.length)?('Some boards did not load — '+j.problems.join(' · ')):'');
+    showBanner((j.problems&&j.problems.length)?('Some boards did not load — '+j.problems.join(' · ')):MOVEERR);
     render();
     failStreak=0;
   }catch(e){
@@ -766,7 +784,53 @@ function onDay(day){
   }).sort(function(a,b){return a.stage-b.stage});
 }
 
+// Each video in a day square: its title, stage colour on the left edge, dashed for a provisional sponsor date,
+// faded once filmed. In "Post date" view it can be dragged to another day.
+// MOVEERR survives the background reload, so a failed move's message isn't wiped by an earlier move's refresh.
+// While a title is being dragged the calendar isn't redrawn (that would drop the drag); it catches up on release.
+var CHIPS=4, DRAG=null, CALSTALE=false, MOVEERR='';
+function calChip(v){
+  var col=isDone(v)?'var(--tx3)':toneHex(v.stage);
+  var cw=who!=='all'?'':'<span class="cw">'+esc(v.creator)+' · </span>';
+  return '<span class="vc'+(isSpon(v)?' prov':'')+(isDone(v)?' done':'')+(noTopic(v)?' na':'')+'"'+
+    ' style="border-left-color:'+col+(isSpon(v)?';color:'+col:'')+'"'+
+    ' data-id="'+esc(v.id)+'"'+(calMode==='due'?'':' draggable="true"')+
+    ' title="'+esc(v.creator+' · '+(v.title||'NA')+' · '+v.stage+' '+label(v.stage))+'">'+
+    (typeOf(v)==='Carousel'?'<span class="cb">C</span>':'')+cw+
+    '<span style="color:var(--soft)">'+esc(noTopic(v)?'NA, topic to pick':v.title)+'</span></span>';
+}
+
+// Drag-and-drop: confirm, move it on screen straight away, save the new post date to Notion, then pull fresh.
+// If the save fails the card goes back to its old day.
+async function moveCard(id,day){
+  var v=VALL.filter(function(x){return x.id===id})[0];
+  if(!v) return;
+  var from=pdate(v);
+  if(from&&same(from,day)) return;
+  var msg='Move "'+(v.title||'NA')+'" ('+v.creator+') from '+(from?dmy(from):'no date')+' to '+dmy(day)+'?';
+  if(isSpon(v)) msg+='\n\nThis is a sponsor video: its post date was agreed with the brand.';
+  if(!confirm(msg)) return;
+  var old=v.postDate, ds=ymd(day);
+  v.postDate=old&&old.length>10?ds+old.slice(10):ds;
+  selDay=day; renderCal();
+  try{
+    var q=rosterQS();
+    var r=await fetch('/api/move'+(q?'?'+q:''),{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,date:ds})});
+    var j=await r.json();
+    if(!r.ok) throw new Error(j.error||('failed with '+r.status));
+    MOVEERR=''; showBanner('');
+    load(true);
+  }catch(e){
+    v.postDate=old; renderCal();
+    MOVEERR='Could not move "'+(v.title||'NA')+'": '+e.message+'. It is back on its old day.';
+    showBanner(MOVEERR);
+  }
+}
+
 function renderCal(){
+  if(DRAG){CALSTALE=true;return}
+  CALSTALE=false;
   document.getElementById('mlab').textContent=calMonth.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
   document.getElementById('duenote').style.display=calMode==='due'?'inline':'none';
   document.getElementById('dows').innerHTML=['MON','TUE','WED','THU','FRI','SAT','SUN']
@@ -782,16 +846,33 @@ function renderCal(){
     var day=addD(start,i),list=onDay(day),out=day.getMonth()!==calMonth.getMonth();
     if(i>=35&&out) continue;
     var isToday=same(day,TODAY), isPast=day<TODAY;
-    cells+='<button class="day'+(out?' out':'')+(isPast&&!isToday?' past':'')+
+    // A div, not a button: browsers won't drag things that sit inside a button
+    cells+='<div role="button" tabindex="0" class="day'+(out?' out':'')+(isPast&&!isToday?' past':'')+
       (isToday?' today':'')+(same(day,selDay)?' sel':'')+'" data-i="'+i+'">'+
       '<div class="dnum"'+(isToday?' style="color:var(--blue);font-weight:600"':'')+'>'+day.getDate()+'</div>'+
-      '<div class="dots">'+list.slice(0,12).map(function(v){
-        return '<span class="dot'+(isSpon(v)?' prov':'')+(isDone(v)?' done':'')+'" style="'+
-          (isSpon(v)?'color:':'background:')+(isDone(v)?'var(--tx3)':toneHex(v.stage))+'"></span>'}).join('')+'</div></button>';
+      '<div class="vcs">'+list.slice(0,CHIPS).map(calChip).join('')+
+      (list.length>CHIPS?'<span class="vmore">+'+(list.length-CHIPS)+' more</span>':'')+'</div></div>';
   }
   document.getElementById('cal').innerHTML=cells;
+  document.getElementById('dragnote').style.display=calMode==='due'?'none':'inline';
   Array.prototype.forEach.call(document.querySelectorAll('.day'),function(b){
-    b.onclick=function(){selDay=addD(start,+b.dataset.i);renderCal()}});
+    var d=addD(start,+b.dataset.i);
+    b.onclick=function(){selDay=d;renderCal()};
+    b.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();b.click()}};
+    if(calMode==='due') return;
+    b.ondragover=function(e){if(!DRAG) return;e.preventDefault();e.dataTransfer.dropEffect='move';b.classList.add('drop')};
+    b.ondragleave=function(e){if(!b.contains(e.relatedTarget)) b.classList.remove('drop')};
+    b.ondrop=function(e){e.preventDefault();b.classList.remove('drop');var id=DRAG;DRAG=null;
+      // Ask after the drop has finished: a confirm box opened inside the drop leaves the browser's drag half-done,
+      // and the next drag is lost.
+      if(id) setTimeout(function(){moveCard(id,d)},0);else if(CALSTALE) renderCal()};
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.vc[draggable=true]'),function(c){
+    c.ondragstart=function(e){DRAG=c.dataset.id;e.dataTransfer.effectAllowed='move';
+      try{e.dataTransfer.setData('text/plain',c.textContent)}catch(x){} c.classList.add('dragging')};
+    c.ondragend=function(){var was=DRAG;DRAG=null;c.classList.remove('dragging');if(was&&CALSTALE) renderCal();
+      Array.prototype.forEach.call(document.querySelectorAll('.day.drop'),function(x){x.classList.remove('drop')})};
+  });
   Array.prototype.forEach.call(document.querySelectorAll('#filters button[data-w]'),function(b){
     b.onclick=function(){who=b.dataset.w;renderCal()}});
   document.getElementById('ponly').onclick=function(){onlyPersonal=!onlyPersonal;renderCal()};
@@ -804,7 +885,7 @@ function renderCal(){
         return '<option'+(who===c?' selected':'')+'>'+esc(c)+'</option>'}).join('')+'</select>'+
       '<input class="field" id="ttitle" placeholder="Topic title (empty = NA slot)" style="flex:1;min-width:210px">'+
       '<button id="tna" title="Empty slot, topic to be picked later">NA</button>'+
-      '<select class="field" id="ttype" title="Type">'+['Personal','Sponsor','Repost','Trials'].map(function(t){return '<option>'+t+'</option>'}).join('')+'</select>'+
+      '<select class="field" id="ttype" title="Type">'+['Personal','Sponsor','Repost','Trials','Carousel'].map(function(t){return '<option>'+t+'</option>'}).join('')+'</select>'+
       '<select class="field" id="tcount" title="How many cards">'+[1,2,3,4,5,6,7,8,9,10].map(function(n){return '<option value="'+n+'">'+n+(n===1?' card':' cards')+'</option>'}).join('')+'</select>'+
       '<button id="tadd" style="border-color:#33507f;color:var(--tx)">Add to '+dmy(selDay)+'</button>'+
     '</div>'+

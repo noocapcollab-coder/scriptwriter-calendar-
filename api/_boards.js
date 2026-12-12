@@ -226,7 +226,7 @@ async function findBoardByName(creator) {
 
 // Loads a card and confirms it lives on one of the roster's boards, so the
 // write endpoints can never touch an arbitrary Notion page. Returns
-// { page, ds, hex } or throws an Error carrying an http status.
+// { page, ds, hex, board } or throws an Error carrying an http status.
 export async function loadRosterCard(id, query) {
   const hex = String(id || '').replace(/-/g, '').toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(hex)) throw Object.assign(new Error('Bad card id'), { status: 400 });
@@ -242,12 +242,12 @@ export async function loadRosterCard(id, query) {
   // Built-in ids are usually the data source itself, so check them first
   // and only resolve (extra Notion calls) when nothing matched.
   for (const b of roster) {
-    if (parentIds.includes(String(b.ds).replace(/-/g, ''))) return { page, ds: b.ds, hex };
+    if (parentIds.includes(String(b.ds).replace(/-/g, ''))) return { page, ds: b.ds, hex, board: b };
   }
   for (const b of roster) {
     try {
       const ds = await resolveDs(b.ds, b.creator);
-      if (parentIds.includes(String(ds).replace(/-/g, ''))) return { page, ds, hex };
+      if (parentIds.includes(String(ds).replace(/-/g, ''))) return { page, ds, hex, board: b };
     } catch {}
   }
   throw Object.assign(new Error('That card is not on one of the creator boards'), { status: 403 });
