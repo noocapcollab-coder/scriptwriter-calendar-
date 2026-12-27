@@ -55,15 +55,14 @@ function stageOf(label) {
   const m = String(label || '').match(/^\s*(\d{1,2}(?:\.5)?)/);
   return m ? parseFloat(m[1]) : null;
 }
-function isSponsor(props) {
+function hasTag(props, re) {
   for (const k in props) {
     const p = props[k];
-    if (!p) continue;
-    const v = p.type === 'select' ? plain(p) : p.type === 'multi_select' ? plain(p) : '';
-    if (/sponsor/i.test(v)) return true;
+    if (p && (p.type === 'select' || p.type === 'multi_select') && re.test(plain(p))) return true;
   }
   return false;
 }
+const isSponsor = (props) => hasTag(props, /sponsor/i);
 
 async function queryAll(ds, filter) {
   const out = [];
@@ -115,6 +114,7 @@ async function build(fromDay) {
       editor: plain(pr['Editor']),
       sponsor: /sponsor/i.test(plain(pr['TYPE'])),
       long: /long/i.test(plain(pr['CONTENT TYPE'])),
+      trial: /trial/i.test(plain(pr['TYPE']) + ' ' + titleOf(pr)),
       at: new Date(first).toISOString(),
       id: p.id
     });
@@ -140,6 +140,7 @@ async function build(fromDay) {
     for (const p of list) {
       if (p.archived || p.in_trash) continue;
       const pr = p.properties || {};
+      if (hasTag(pr, /carousel/i)) continue; // videos only (Harsh, Dec 27)
       // Boards whose editors never log in EDIT TRACKER (AI Learns): a card counts as edited this week when it
       // reached 9 or later and its post date falls in the week (Harsh, Nov 7: "add AI Learns in this")
       if (NO_TRACKER.has(b.creator)) {
@@ -149,7 +150,7 @@ async function build(fromDay) {
         const pd = dateP ? Date.parse(dateP[1].date.start.length === 10 ? dateP[1].date.start + 'T12:00:00+05:30' : dateP[1].date.start) : NaN;
         const t = titleOf(pr);
         if (t && st >= 9 && st <= 12 && pd >= Date.parse(fromISO) && pd < Date.parse(toISO)) {
-          boardEdited.push({ title: t, creator: b.creator, editor: plain(byName(pr, /editor/i)) || 'Milo auto-edit', sponsor: isSponsor(pr), long: false, at: null, id: p.id, fromBoard: true });
+          boardEdited.push({ title: t, creator: b.creator, editor: plain(byName(pr, /editor/i)) || 'Milo auto-edit', sponsor: isSponsor(pr), long: false, trial: hasTag(pr, /trial/i) || /trial/i.test(t), at: null, id: p.id, fromBoard: true });
         }
         continue;
       }
@@ -179,6 +180,7 @@ async function build(fromDay) {
   for (const u of untracked) { const e = tidy(u.editor); byEditor[e] = (byEditor[e] || 0) + 1; }
 
   const long = tracker.filter(t => t.long).length;
+  const trial = tracker.filter(t => t.trial && !t.long).length;
   const sponsor = tracker.filter(t => t.sponsor && !t.long).length + untracked.length;
   const total = tracker.length + untracked.length;
   return {
@@ -187,10 +189,11 @@ async function build(fromDay) {
     personal: total - sponsor - long,
     sponsor,
     long,
+    trial,
     inTracker: tracker.length,
     untracked,
     // every edited video, so the page can list them when the number is clicked
-    videos: tracker.map(t => ({ id: t.id, title: t.title, creator: t.creator, editor: tidy(t.editor), kind: t.long ? 'Long' : t.sponsor ? 'Sponsor' : 'Personal', at: t.at }))
+    videos: tracker.map(t => ({ id: t.id, title: t.title, creator: t.creator, editor: tidy(t.editor), kind: t.long ? 'Long' : t.trial ? 'Trial' : t.sponsor ? 'Sponsor' : 'Personal', at: t.at }))
       .concat(untracked.map(u => ({ id: u.id, title: u.title, creator: u.creator, editor: tidy(u.editor), kind: 'Sponsor', at: null, untracked: true }))),
     byEditor,
     problems,

@@ -71,8 +71,12 @@ function findKind(tags) {
 // Short vs long form. Widen these patterns if a board uses different wording —
 // hit /api/scripts and look at the tagVocab list to see what is actually there.
 function findFormat(tags) {
+  // Only a long form tag makes a video long. "YouTube" is a place to post: Riverside, Zeely and FLOVA are Shorts that
+  // carried it and were read as long form (Dec 27).
   for (const v of tags) {
-    if (/\b(long[\s-]?form|long|youtube|yt|podcast)\b/i.test(v)) return 'Long';
+    if (/\b(long[\s-]?(form|from)|long|podcast)\b/i.test(v)) return 'Long';
+  }
+  for (const v of tags) {
     if (/\b(short[\s-]?form|shorts?|reels?|tiktok)\b/i.test(v)) return 'Short';
   }
   return null;
