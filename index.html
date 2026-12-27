@@ -565,7 +565,10 @@ function toEditLists(){
   // Being worked on (script draft to changes) but with no post date on the card, so no week can count it
   var undated=open.filter(function(v){return v.stage>=4&&!v.postDate&&!noTopic(v)})
     .sort(function(a,b){return a.creator.localeCompare(b.creator)||b.stage-a.stage});
-  return {w:w,due:due,late:late,undated:undated};
+  // Dated after the window: Duncan's 4 to 11 Jan scripts had no place on the page (Harsh, Dec 27: "these are not added")
+  var later=open.filter(function(v){var p=pdate(v);return p&&p>=w.to})
+    .sort(function(a,b){return pdate(a)-pdate(b)||b.stage-a.stage});
+  return {w:w,due:due,late:late,undated:undated,later:later};
 }
 // "This week" counts videos only: short form, long form and trials. Carousels never count (Harsh, Dec 27).
 function isVideo(v){return !/carousel/i.test((v.tags||[]).join(' '))}
@@ -633,6 +636,11 @@ function lateStat(){
   return '<div class="pick'+(WKVIEW==='late'?' on':'')+'" onclick="pickWk(\'late\')"><b style="color:'+(n?'var(--red)':'var(--green)')+'">'+n+'</b><span>late</span>'+
     '<span>post date passed, still not edited</span></div>';
 }
+function laterStat(){
+  var L=toEditLists(), l=L.later;
+  return '<div class="pick'+(WKVIEW==='later'?' on':'')+'" onclick="pickWk(\'later\')"><b style="color:var(--blue)">'+l.length+'</b><span>to edit after that · from '+dmy(L.w.to)+'</span>'+
+    '<span>'+fmtCounts(l)+'</span></div>';
+}
 function undatedStat(){
   var n=toEditLists().undated.length;
   return '<div class="pick'+(WKVIEW==='undated'?' on':'')+'" onclick="pickWk(\'undated\')"><b style="color:'+(n?'var(--amber)':'var(--green)')+'">'+n+'</b><span>no post date</span>'+
@@ -677,6 +685,7 @@ function wkPanel(open){
     if(WKVIEW==='making'){ list=open.filter(function(v){return v.stage>=6&&v.stage<=9}); title='Still filming, editing or in review'; sub='planned Mon to Sat this week'; }
     else if(WKVIEW==='planned'){ list=plannedIn(L.w).sort(function(a,b){return pdate(a)-pdate(b)||a.stage-b.stage}); title='All videos planned'; sub=span(L.w.from,L.w.to)+' · '+fmtCounts(list); }
     else if(WKVIEW==='late'){ list=L.late; title='Late: post date passed, still not edited'; sub='last 30 days'; }
+    else if(WKVIEW==='later'){ list=L.later; title='Videos to edit after that'; sub='everything dated from '+dmy(L.w.to)+', from scripting to changes'; }
     else if(WKVIEW==='undated'){ list=L.undated; title='No post date on the card'; sub='script draft to changes; add a POST DATE and it joins its week'; }
     else { list=L.due; title='Videos to edit'; sub=span(L.w.from,L.w.to)+', from scripting to changes'; }
     extra=byCreatorLine(list);
@@ -717,7 +726,7 @@ function renderWeek(){
   var L=toEditLists();
   box.innerHTML=head('This week','click a number to see its videos')+
     '<div class="wklab">Coming up · '+span(L.w.from,L.w.to)+'</div>'+
-    '<div class="big">'+toEditStat()+lateStat()+undatedStat()+'</div>'+
+    '<div class="big">'+toEditStat()+laterStat()+lateStat()+undatedStat()+'</div>'+
     '<div class="wklab">Done this week · Mon '+dmy(from)+' to Sat '+dmy(addD(from,5))+'</div>'+
     '<div class="big">'+editedStat(from)+'</div>'+
     wkPanel(open)+'<div class="pad"></div>';
